@@ -11,3 +11,4 @@ jobs:
       - run: mkdir -p output && python run.py
       - uses: actions/upload-artifact@v4
         with: {name: test-data, path: output/}
+      - run: python tests/test_ai_pipeline.py
