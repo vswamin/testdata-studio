@@ -5,12 +5,17 @@ from pathlib import Path
 import openpyxl, pandas as pd, streamlit as st
 from engine import load, verify, export
 from cases import finance, mobile
+import ai_page
 
 # sheet that identifies each supported mapping
 KNOWN = {"ETL_JOINS_FILTERS": ("finance", finance), "Overview_&_Joins": ("mobile", mobile)}
 
 st.set_page_config(page_title="Test Data Studio", layout="wide")
 st.title("Test Data Studio")
+
+if st.sidebar.radio("Mode", ["Built-in samples", "AI: any STTM (Claude)"]).startswith("AI"):
+    ai_page.show()
+    st.stop()
 
 st.header("1. Upload STTM")
 up = st.file_uploader("STTM workbook (.xlsx)", type="xlsx")
