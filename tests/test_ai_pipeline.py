@@ -9,8 +9,8 @@ import openpyxl, ai
 BASE = "FROM CLM JOIN POL ON CLM.POLICY_ID=POL.POLICY_ID"
 def scen(i, desc, amt, n=1, values=None, dropped=None, status="APPROVED"):
     return {"id": i, "description": desc, "expect_rows": n, "expect_values": values or {}, "dropped_at": dropped,
-            "rows": {"CLM": [{"CLAIM_ID": i, "POLICY_ID": "P1", "CLAIM_STATUS": status, "CLAIM_AMT": amt}],
-                     "POL": [{"POLICY_ID": "P1", "DEDUCTIBLE": 1000}]}}
+            "rows": {"CLM": [{"CLAIM_ID": i, "POLICY_ID": f"P-{i}", "CLAIM_STATUS": status, "CLAIM_AMT": amt}],
+                     "POL": [{"POLICY_ID": f"P-{i}", "DEDUCTIBLE": 1000}]}}
 GOOD = {"tables": {"CLM": [["CLAIM_ID","VARCHAR"],["POLICY_ID","VARCHAR"],["CLAIM_STATUS","VARCHAR"],["CLAIM_AMT","DOUBLE"]],
                    "POL": [["POLICY_ID","VARCHAR"],["DEDUCTIBLE","DOUBLE"]]},
         "target_sql": f"SELECT CLAIM_ID, GREATEST(CLAIM_AMT-DEDUCTIBLE,0) PAYABLE_AMT {BASE} WHERE CLAIM_STATUS='APPROVED'",
@@ -33,4 +33,11 @@ if __name__ == "__main__":
     evil = GOOD | {"target_sql": "SELECT * FROM read_csv('/etc/passwd')"}
     assert all(r["Result"] == "FAIL" for r in ai.check(evil)), "file access must be blocked"
     spec, res, _ = ai.run(Fake(GOOD), {}); openpyxl.load_workbook(io.BytesIO(ai.to_excel(spec, res))); assert "INSERT INTO CLM" in ai.to_sql(spec)
+    book = openpyxl.load_workbook(io.BytesIO(ai.to_excel(spec, res)))
+    assert "Expected values" in [c.value for c in book["Scenarios"][1]] and "Duplicate_Checks" in book.sheetnames
+    assert {f["Table"] for f in ai.probe(spec)} == {"CLM", "POL"}
+    ai.database({}, {}).execute(ai.to_sql(spec))          # the whole script, CREATE TABLE included, must run
+    clash = copy.deepcopy(GOOD)
+    for s in clash["scenarios"]: s["rows"]["CLM"][0]["POLICY_ID"] = s["rows"]["POL"][0]["POLICY_ID"] = "P1"
+    assert ai.check(clash)[-1]["Result"] == "FAIL", "reused keys must be reported"
     print("all pipeline tests passed")
